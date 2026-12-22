@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 
-const UI_URI = "ui://riftbound-card/base-v2.html";
+const UI_URI = "ui://riftbound-card/base-v3.html";
 const html = readFileSync(new URL("./public/card.html", import.meta.url), "utf8");
 const API = "https://api.riftcodex.com";
 const IMAGE_ORIGIN = "https://cmsassets.rgpub.io";
