@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <style>
+    /* Transparent and unpadded, so the card sits in the chat without a box. */
+    html, body { margin: 0; background: transparent; overflow: hidden; }
+    body {
+      font: 14px/1.4 var(--font-sans, system-ui, sans-serif);
+      color: var(--color-text-secondary, light-dark(#3d3d3a, #c2c0b6));
+    }
+    figure { margin: 0; padding: 4px 0; }
+    /* The whole card is always visible: it shrinks to the frame's width and height limit. */
+    img { display: block; max-width: min(100%, 340px); max-height: var(--image-max-height, none); width: auto; height: auto; border-radius: 4.5% / 3.2%; }
+    figcaption { margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="status" id="status">Loading card…</div>
+  <figure id="card" hidden>
+    <img id="image" alt="">
+    <figcaption><strong id="name"></strong> <span id="printing"></span></figcaption>
+  </figure>
+  <script>
+    const allowedImageOrigin = "https://cmsassets.rgpub.io";
+    function render(value) {
+      const status = document.getElementById("status");
+      if (value?.error) { status.textContent = value.error; return; }
+      let url;
+      try { url = new URL(value?.image_url); } catch { status.textContent = "Card image unavailable."; return; }
+      if (url.origin !== allowedImageOrigin) { status.textContent = "Card image host is not allowed."; return; }
+      const image = document.getElementById("image");
+      image.src = url.href;
+      image.alt = value.name + " — " + value.riftbound_id + " card image";
+      image.onerror = () => { status.textContent = "Card image could not load."; status.hidden = false; document.getElementById("card").hidden = true; };
+      document.getElementById("name").textContent = value.name;
+      document.getElementById("printing").textContent = "(" + value.riftbound_id + ", " + value.set + ")";
+      document.getElementById("card").hidden = false;
+      status.hidden = true;
+    }
+    // Follow the chat's theme, and shrink the card if the chat limits the frame's height.
+    function applyHostContext(context) {
+      const root = document.documentElement;
+      if (context?.theme) root.style.colorScheme = context.theme;
+      for (const [key, value] of Object.entries(context?.styles?.variables ?? {})) {
+        if (value) root.style.setProperty(key, value);
+      }
+      const size = context?.containerDimensions;
+      const limit = size?.height ?? size?.maxHeight;
+      if (limit) root.style.setProperty("--image-max-height", Math.max(120, limit - 56) + "px");
+      else if (size) root.style.removeProperty("--image-max-height");
+    }
+    // Tell the host how tall the card is, so the frame does not clip the image.
+    function reportSize() {
+      window.parent.postMessage({
+        jsonrpc: "2.0", method: "ui/notifications/size-changed",
+        params: { height: Math.ceil(document.body.getBoundingClientRect().height) }
+      }, "*");
+    }
+    new ResizeObserver(reportSize).observe(document.body);
+    document.getElementById("image").addEventListener("load", reportSize);
+    const pending = new Map();
+    let nextId = 1;
+    function request(method, params) {
+      const id = nextId++;
+      window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+      return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+    }
+    window.addEventListener("message", (event) => {
+      if (event.source !== window.parent || event.data?.jsonrpc !== "2.0") return;
+      const message = event.data;
+      if (pending.has(message.id)) {
+        const callback = pending.get(message.id);
+        pending.delete(message.id);
+        message.error ? callback.reject(message.error) : callback.resolve(message.result);
+      }
+      if (message.method === "ui/notifications/tool-result") render(message.params?.structuredContent);
+      if (message.method === "ui/notifications/host-context-changed") applyHostContext(message.params);
+    });
+    request("ui/initialize", {
+      appInfo: { name: "riftbound-card", version: "0.1.0" },
+      appCapabilities: {},
+      protocolVersion: "2026-01-26"
+    }).then((result) => {
+      applyHostContext(result?.hostContext);
+      window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }, "*");
+    }).catch(() => { document.getElementById("status").textContent = "Card viewer could not initialize."; });
+  </script>
+</body>
+</html>
