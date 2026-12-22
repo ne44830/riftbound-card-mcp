@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findCard, findErrata, searchQuery } from "./server.js";
+import { findCard, findErrata, removeItalicMarks, searchQuery } from "./server.js";
 
 const card = (name, id, over = {}) => ({
   name, oracle_name: name, riftbound_id: id, set: "unl", set_name: "Unleashed", variant: "base",
@@ -103,4 +103,11 @@ test("a starter legend's errata are found under OpenRift's name for it", async t
   });
   assert.equal((await findCard("Annie, Dark Child")).errata_check, "found");
   assert.equal(new URL(fetch.mock.calls[1].arguments[0]).searchParams.get("exact"), "Dark Child, Starter");
+});
+test("only the italic marks around reminder text are removed", () => {
+  assert.equal(
+    removeItalicMarks("[Hidden] _(Hide for :rb_rune_rainbow: (now).)_\nGive +3 :rb_might:. _(Then :rb_exhaust:.)_"),
+    "[Hidden] (Hide for :rb_rune_rainbow: (now).)\nGive +3 :rb_might:. (Then :rb_exhaust:.)");
+  const plain = "Pay :rb_energy_1: (or :rb_might:) :rb_rune_fury:.";
+  assert.equal(removeItalicMarks(plain), plain);
 });
