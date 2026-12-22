@@ -57,6 +57,9 @@ async function searchCards(name) {
   }));
 }
 
+// OpenRift marks reminder text as italic, "_(reminder)_". Remove only those marks; ":rb_might:" keeps its "_".
+export const removeItalicMarks = text => text.replace(/_(\(.*?\))_/gs, "$1");
+
 // RiftHunt shows printed text for many cards that have errata, so errata come from OpenRift.
 // A failed check is reported as "unavailable", never as "none listed".
 export async function findErrata(name) {
@@ -76,7 +79,7 @@ export async function findErrata(name) {
     return {
       errata_check: "found",
       errata: {
-        text: [latest.correctedRulesText, latest.correctedEffectText].filter(Boolean).join("\n"),
+        text: removeItalicMarks([latest.correctedRulesText, latest.correctedEffectText].filter(Boolean).join("\n")),
         document: latest.source,
         ...(latest.effectiveDate ? { date: latest.effectiveDate } : {}),
         ...(latest.sourceUrl ? { official_url: latest.sourceUrl } : {}),
@@ -136,7 +139,7 @@ export async function findCard(name, set) {
 }
 
 function makeServer() {
-  const server = new McpServer({ name: "riftbound-card-mcp", version: "0.4.0" });
+  const server = new McpServer({ name: "riftbound-card-mcp", version: "0.4.1" });
   registerAppResource(server, "riftbound-base-card", UI_URI, {}, async () => ({
     contents: [{
       uri: UI_URI,
