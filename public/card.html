@@ -3,13 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <style>
-    body { margin: 0; padding: 12px; font: 14px system-ui, sans-serif; color: #222; }
-    figure { max-width: 300px; margin: 0 auto; }
-    img { display: block; width: 100%; height: auto; border-radius: 10px; }
-    figcaption { margin-top: 8px; text-align: center; }
-    .status { text-align: center; }
-    a { color: inherit; }
+    /* Transparent and unpadded, so the card sits in the chat without a box. */
+    html, body { margin: 0; background: transparent; overflow: hidden; }
+    body {
+      font: 14px/1.4 var(--font-sans, system-ui, sans-serif);
+      color: var(--color-text-secondary, light-dark(#3d3d3a, #c2c0b6));
+    }
+    figure { margin: 0; padding: 4px 0; }
+    /* The whole card is always visible: it shrinks to the frame's width and height limit. */
+    img { display: block; max-width: min(100%, 340px); max-height: var(--image-max-height, none); width: auto; height: auto; border-radius: 4.5% / 3.2%; }
+    figcaption { margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -35,6 +40,27 @@
       document.getElementById("card").hidden = false;
       status.hidden = true;
     }
+    // Follow the chat's theme, and shrink the card if the chat limits the frame's height.
+    function applyHostContext(context) {
+      const root = document.documentElement;
+      if (context?.theme) root.style.colorScheme = context.theme;
+      for (const [key, value] of Object.entries(context?.styles?.variables ?? {})) {
+        if (value) root.style.setProperty(key, value);
+      }
+      const size = context?.containerDimensions;
+      const limit = size?.height ?? size?.maxHeight;
+      if (limit) root.style.setProperty("--image-max-height", Math.max(120, limit - 56) + "px");
+      else if (size) root.style.removeProperty("--image-max-height");
+    }
+    // Tell the host how tall the card is, so the frame does not clip the image.
+    function reportSize() {
+      window.parent.postMessage({
+        jsonrpc: "2.0", method: "ui/notifications/size-changed",
+        params: { height: Math.ceil(document.body.getBoundingClientRect().height) }
+      }, "*");
+    }
+    new ResizeObserver(reportSize).observe(document.body);
+    document.getElementById("image").addEventListener("load", reportSize);
     const pending = new Map();
     let nextId = 1;
     function request(method, params) {
@@ -51,12 +77,14 @@
         message.error ? callback.reject(message.error) : callback.resolve(message.result);
       }
       if (message.method === "ui/notifications/tool-result") render(message.params?.structuredContent);
+      if (message.method === "ui/notifications/host-context-changed") applyHostContext(message.params);
     });
     request("ui/initialize", {
       appInfo: { name: "riftbound-card", version: "0.1.0" },
       appCapabilities: {},
       protocolVersion: "2026-01-26"
-    }).then(() => {
+    }).then((result) => {
+      applyHostContext(result?.hostContext);
       window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }, "*");
     }).catch(() => { document.getElementById("status").textContent = "Card viewer could not initialize."; });
   </script>
