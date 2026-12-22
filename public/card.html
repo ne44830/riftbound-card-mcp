@@ -15,29 +15,44 @@
     /* The whole card is always visible: it shrinks to the frame's width and height limit. */
     img { display: block; max-width: min(100%, 340px); max-height: var(--image-max-height, none); width: auto; height: auto; border-radius: 4.5% / 3.2%; }
     figcaption { margin-top: 6px; }
+    #errata { margin-top: 6px; max-width: 340px; white-space: pre-line; }
   </style>
 </head>
 <body>
   <div class="status" id="status">Loading card…</div>
   <figure id="card" hidden>
     <img id="image" alt="">
-    <figcaption><strong id="name"></strong> <span id="printing"></span></figcaption>
+    <figcaption><strong id="name"></strong> <span id="printing"></span>
+      <div id="errata" hidden></div>
+    </figcaption>
   </figure>
   <script>
-    const allowedImageOrigin = "https://cmsassets.rgpub.io";
+    const allowedImageOrigins = ["https://images.rifthunt.com", "https://cmsassets.rgpub.io"];
+    // ":rb_energy_2:" becomes "[2]" and ":rb_rune_fury:" becomes "[Fury]".
+    const readable = (text) => text.replace(/:rb_(?:energy_|rune_)?(\w+?):/g, (_, s) => "[" + s[0].toUpperCase() + s.slice(1) + "]");
+    function errataNote(value) {
+      if (value.errata_check === "unavailable") return "Errata could not be checked.";
+      if (!value.errata) return "";
+      const { document: source, date, text } = value.errata;
+      return "Errata, as listed by OpenRift (" + [source, date].filter(Boolean).join(", ") + "):\n" + readable(text);
+    }
     function render(value) {
       const status = document.getElementById("status");
       if (value?.error) { status.textContent = value.error; return; }
       let url;
       try { url = new URL(value?.image_url); } catch { status.textContent = "Card image unavailable."; return; }
-      if (url.origin !== allowedImageOrigin) { status.textContent = "Card image host is not allowed."; return; }
+      if (!allowedImageOrigins.includes(url.origin)) { status.textContent = "Card image host is not allowed."; return; }
       const image = document.getElementById("image");
       image.src = url.href;
       image.alt = value.name + " — " + value.riftbound_id + " card image";
       image.onerror = () => { status.textContent = "Card image could not load."; status.hidden = false; document.getElementById("card").hidden = true; };
       document.getElementById("name").textContent = value.name;
       document.getElementById("printing").textContent = "(" + value.riftbound_id + ", " + value.set + ")";
+      const note = errataNote(value);
+      document.getElementById("errata").textContent = note;
+      document.getElementById("errata").hidden = !note;
       document.getElementById("card").hidden = false;
+      fitImage();
       status.hidden = true;
     }
     // Follow the chat's theme, and shrink the card if the chat limits the frame's height.
@@ -48,9 +63,16 @@
         if (value) root.style.setProperty(key, value);
       }
       const size = context?.containerDimensions;
-      const limit = size?.height ?? size?.maxHeight;
-      if (limit) root.style.setProperty("--image-max-height", Math.max(120, limit - 56) + "px");
-      else if (size) root.style.removeProperty("--image-max-height");
+      if (size) heightLimit = size.height ?? size.maxHeight;
+      fitImage();
+    }
+    // Leave room under the image for the caption and any errata.
+    let heightLimit;
+    function fitImage() {
+      const root = document.documentElement;
+      const caption = document.querySelector("figcaption").offsetHeight;
+      if (heightLimit) root.style.setProperty("--image-max-height", Math.max(120, heightLimit - caption - 16) + "px");
+      else root.style.removeProperty("--image-max-height");
     }
     // Tell the host how tall the card is, so the frame does not clip the image.
     function reportSize() {

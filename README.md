@@ -2,11 +2,16 @@
 
 This is a ready-to-deploy MCP server for the existing Riftbound TCG Judge plugin.
 It adds `show_base_card(name, set?)`, which finds the ordinary printing in the
-unofficial Riftcodex database and serves its image in an inline MCP Apps card.
+unofficial RiftHunt database and serves its image in an inline MCP Apps card.
+Errata listed by the unofficial OpenRift database appear under the card.
 The existing rules skill remains the source of judge behavior.
 
-If the live Riftcodex API rejects a cloud-hosting IP with HTTP 403, the lookup
-uses the included dated `base-cards.json` metadata snapshot. No card image
+RiftHunt often shows printed text for a card that has errata, so `errata.text`
+in the response replaces `text`. `errata_check` is `found`, `none listed` or
+`unavailable`; `unavailable` means the errata were not checked.
+
+If the live RiftHunt API fails, the lookup uses the included dated
+`base-cards.json` metadata snapshot, which was taken from Riftcodex. No card image
 files are bundled. The tool response identifies when the snapshot was used.
 Refresh that snapshot periodically when new cards are released.
 
@@ -18,11 +23,14 @@ npm start
 ```
 
 The local endpoint is `http://localhost:8787/mcp` by default. Set `PORT` to
-change it. The server attempts `https://api.riftcodex.com` first; the ChatGPT
-card-image component must load images from `https://cmsassets.rgpub.io`.
+change it. The server calls `https://api.rifthunt.com` and `https://openrift.app`.
+The card-image component loads images from `https://images.rifthunt.com`, or from
+`https://cmsassets.rgpub.io` when the snapshot is used. Run the tests with
+`npm test`; they use no network.
 
 Use MCP Inspector with Streamable HTTP to test `show_base_card` for
-`Pyke - Returned`. It should return `unl-145-219` and an inline image. Test
+`Pyke - Returned`. It should return `unl-145-219` and an inline image. `Forbidden Technique`
+should return `rad-010-167` with errata under the image. Test
 an unknown name, an alternate-art-only name, and an ambiguous fuzzy name.
 
 ## Connect to the Judge plugin
@@ -53,7 +61,8 @@ an unknown name, an alternate-art-only name, and an ambiguous fuzzy name.
 5. Add a sentence to the card-image section of the existing skill:
    “When a card image is requested, call `show_base_card` once for each named
    card; use its inline component. Use the returned card identity and image URL
-   for the accompanying ruling. Riftcodex text is unofficial.”
+   for the accompanying ruling. RiftHunt text is unofficial
+   and may be the printed wording; use the errata when the tool returns them.”
 6. Upload the update to the **same** plugin ID, then test a fresh chat with
    “Show Pyke - Returned’s base card image inline.”
 
